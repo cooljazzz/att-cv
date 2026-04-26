@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Attendance Marker</title>
+    <link rel="stylesheet" href="/static/style.css" />
+  </head>
+  <body>
+    <main class="page">
+      <section class="hero">
+        <div>
+          <p class="eyebrow">Computer Vision Attendance Demo</p>
+          <h1>Attendance Marker</h1>
+          <p class="hero-copy">
+            Enroll students with face samples, create a timed class session, then
+            use the front camera for entry and the rear camera for exit. Each scan
+            now checks for a short live-face motion sequence before attendance is
+            accepted.
+          </p>
+        </div>
+        <div class="hero-card">
+          <p class="hero-label">Recommended flow</p>
+          <ol>
+            <li>Create a student and upload 2 to 5 clear face photos</li>
+            <li>Create a class with a start time and duration</li>
+            <li>Use the entry camera to record students within the grace window</li>
+            <li>Use the exit camera after class ends to complete attendance</li>
+          </ol>
+        </div>
+      </section>
+
+      <section class="grid">
+        <article class="card">
+          <h2>Add Student</h2>
+          <form id="student-form" class="stack">
+            <label>
+              <span>Name</span>
+              <input type="text" name="name" placeholder="Aarav Sharma" required />
+            </label>
+            <label>
+              <span>Roll Number</span>
+              <input type="text" name="roll_number" placeholder="CSE-101" required />
+            </label>
+            <label>
+              <span>Student Photos</span>
+              <input type="file" name="photos" accept="image/*" multiple required />
+            </label>
+            <button type="submit">Save Student</button>
+          </form>
+          <p class="hint">
+            Use clear front-facing photos with one human face in each image.
+          </p>
+        </article>
+
+        <article class="card">
+          <h2>Add More Photos</h2>
+          <form id="photo-form" class="stack">
+            <label>
+              <span>Select Student</span>
+              <select id="student-select" required></select>
+            </label>
+            <label>
+              <span>New Photos</span>
+              <input type="file" name="photos" accept="image/*" multiple required />
+            </label>
+            <button type="submit">Upload More Photos</button>
+          </form>
+          <p class="hint">
+            Extra samples help the recognizer stay more stable during live scans.
+          </p>
+        </article>
+      </section>
+
+      <section class="grid">
+        <article class="card">
+          <h2>Create Class</h2>
+          <form id="class-form" class="stack">
+            <label>
+              <span>Class Title</span>
+              <input type="text" name="title" placeholder="Operating Systems Lab" required />
+            </label>
+            <label>
+              <span>Subject</span>
+              <input type="text" name="subject" placeholder="Semester 6" />
+            </label>
+            <label>
+              <span>Scheduled Start</span>
+              <input id="scheduled-start-input" type="datetime-local" name="scheduled_start" required />
+            </label>
+            <label>
+              <span>Class Duration (minutes)</span>
+              <input
+                id="duration-input"
+                type="number"
+                name="duration_minutes"
+                min="1"
+                max="720"
+                value="60"
+                required
+              />
+            </label>
+            <label>
+              <span>Late Buffer (minutes)</span>
+              <input
+                id="late-buffer-input"
+                type="number"
+                name="late_buffer_minutes"
+                min="0"
+                max="120"
+                value="10"
+                required
+              />
+            </label>
+            <button type="submit">Create Class</button>
+          </form>
+          <div class="stack compact">
+            <label>
+              <span>Active Class</span>
+              <select id="class-select"></select>
+            </label>
+            <label>
+              <span>Match Tolerance</span>
+              <input
+                id="tolerance-input"
+                type="number"
+                min="0.2"
+                max="0.8"
+                step="0.01"
+                value="0.48"
+              />
+            </label>
+          </div>
+          <p class="hint">
+            Entry inside the late buffer is on time. Exit is only accepted after
+            the scheduled class end.
+          </p>
+        </article>
+
+        <article class="card">
+          <h2>Students</h2>
+          <div id="students-list" class="list-box">
+            <p>No students added yet.</p>
+          </div>
+        </article>
+      </section>
+
+      <section class="camera-grid">
+        <article class="card camera-card">
+          <div class="card-head">
+            <div>
+              <h2>Entry Camera</h2>
+              <p class="hint">
+                Front camera. Scan one student at a time and ask them to blink or
+                turn slightly during capture.
+              </p>
+            </div>
+            <span class="camera-badge">Front</span>
+          </div>
+
+          <div class="camera-shell">
+            <video id="entry-camera-video" autoplay playsinline muted></video>
+            <canvas id="entry-capture-canvas" hidden></canvas>
+          </div>
+
+          <div class="actions">
+            <button id="entry-start-camera" type="button">Start Entry Camera</button>
+            <button id="entry-stop-camera" type="button" class="secondary">
+              Stop Entry Camera
+            </button>
+          </div>
+
+          <div class="actions">
+            <button id="entry-scan-once" type="button">Scan Entry</button>
+            <button id="entry-start-auto-scan" type="button" class="secondary">
+              Start Auto Entry
+            </button>
+            <button id="entry-stop-auto-scan" type="button" class="secondary">
+              Stop Auto Entry
+            </button>
+          </div>
+
+          <div id="entry-scan-result" class="result-box">
+            <p>No entry scan yet.</p>
+          </div>
+        </article>
+
+        <article class="card camera-card">
+          <div class="card-head">
+            <div>
+              <h2>Exit Camera</h2>
+              <p class="hint">
+                Rear camera. Exit completes attendance only after the class hour
+                ends.
+              </p>
+            </div>
+            <span class="camera-badge">Rear</span>
+          </div>
+
+          <div class="camera-shell">
+            <video id="exit-camera-video" autoplay playsinline muted></video>
+            <canvas id="exit-capture-canvas" hidden></canvas>
+          </div>
+
+          <div class="actions">
+            <button id="exit-start-camera" type="button">Start Exit Camera</button>
+            <button id="exit-stop-camera" type="button" class="secondary">
+              Stop Exit Camera
+            </button>
+          </div>
+
+          <div class="actions">
+            <button id="exit-scan-once" type="button">Scan Exit</button>
+            <button id="exit-start-auto-scan" type="button" class="secondary">
+              Start Auto Exit
+            </button>
+            <button id="exit-stop-auto-scan" type="button" class="secondary">
+              Stop Auto Exit
+            </button>
+          </div>
+
+          <div id="exit-scan-result" class="result-box">
+            <p>No exit scan yet.</p>
+          </div>
+        </article>
+      </section>
+
+      <section class="grid">
+        <article class="card">
+          <div class="card-head">
+            <div>
+              <h2>Class Sessions</h2>
+              <p class="hint">
+                Choose one active class before using the entry or exit scanners.
+              </p>
+            </div>
+            <button id="refresh-classes" type="button" class="secondary">Refresh</button>
+          </div>
+          <div id="classes-list" class="list-box">
+            <p>No classes created yet.</p>
+          </div>
+        </article>
+
+        <article class="card">
+          <div class="card-head">
+            <div>
+              <h2>Attendance</h2>
+              <p class="hint">
+                Entry shows on-time or late status. Exit changes the record to
+                completed.
+              </p>
+            </div>
+            <button id="refresh-attendance" type="button" class="secondary">Refresh</button>
+          </div>
+          <div id="attendance-list" class="list-box">
+            <p>No attendance marked yet.</p>
+          </div>
+        </article>
+      </section>
+
+      <section class="status-bar">
+        <strong>Status:</strong>
+        <span id="status-message">Ready.</span>
+      </section>
+    </main>
+
+    <script src="/static/app.js" defer></script>
+  </body>
+</html>

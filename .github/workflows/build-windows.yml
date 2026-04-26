@@ -1,0 +1,121 @@
+name: Build Windows Installer
+
+on:
+  push:
+    branches: [main, master]
+    tags: ['v*']
+  workflow_dispatch:  # Allow manual trigger from GitHub UI
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+
+      - name: Install CMake
+        run: pip install cmake
+
+      - name: Install dlib (pre-built wheel)
+        run: |
+          pip install dlib
+        continue-on-error: true
+
+      - name: Install project dependencies
+        run: |
+          pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Install build dependencies
+        run: |
+          pip install pyinstaller pystray pillow
+
+      - name: Build with PyInstaller
+        run: |
+          pyinstaller --clean --noconfirm att_cv.spec
+
+      - name: Verify build output
+        run: |
+          if (Test-Path "dist\AttendanceMarker\AttendanceMarker.exe") {
+            Write-Host "Build successful!"
+            $size = (Get-Item "dist\AttendanceMarker\AttendanceMarker.exe").Length / 1MB
+            Write-Host "Executable size: $([math]::Round($size, 2)) MB"
+          } else {
+            Write-Host "Build failed - executable not found"
+            exit 1
+          }
+
+      - name: Create portable ZIP
+        run: |
+          Compress-Archive -Path "dist\AttendanceMarker\*" -DestinationPath "AttendanceMarker_Portable_Windows.zip"
+
+      - name: Upload portable ZIP artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AttendanceMarker-Windows-Portable
+          path: AttendanceMarker_Portable_Windows.zip
+          retention-days: 30
+
+      - name: Upload build directory artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AttendanceMarker-Windows-Full
+          path: dist/AttendanceMarker/
+          retention-days: 30
+
+      # --- Optional: Build Inno Setup installer ---
+      - name: Install Inno Setup
+        run: |
+          choco install innosetup -y --no-progress
+        continue-on-error: true
+
+      - name: Build installer with Inno Setup
+        run: |
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer.iss
+        continue-on-error: true
+
+      - name: Upload installer artifact
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: AttendanceMarker-Windows-Installer
+          path: installer_output/*.exe
+          retention-days: 30
+          if-no-files-found: ignore
+
+  # Create a GitHub Release with the built files (only on tags)
+  release:
+    needs: build-windows
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/')
+    
+    permissions:
+      contents: write
+    
+    steps:
+      - name: Download portable ZIP
+        uses: actions/download-artifact@v4
+        with:
+          name: AttendanceMarker-Windows-Portable
+
+      - name: Download installer
+        uses: actions/download-artifact@v4
+        with:
+          name: AttendanceMarker-Windows-Installer
+        continue-on-error: true
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            AttendanceMarker_Portable_Windows.zip
+            *.exe
+          generate_release_notes: true
+          draft: false
